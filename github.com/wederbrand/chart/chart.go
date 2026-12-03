@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/wederbrand/advent-of-code/github.com/wederbrand/priorityqueue"
@@ -259,6 +260,21 @@ func MakeChart(in []string, ignored string) Chart {
 	}
 
 	return m
+}
+
+// AsSortedCoordArray returns the chart as a sorted array of Coords, sorted by Y then X
+func (m Chart) AsSortedCoordArray() []Coord {
+	out := make([]Coord, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Y == out[j].Y {
+			return out[i].X < out[j].X
+		}
+		return out[i].Y < out[j].Y
+	})
+	return out
 }
 
 func Manhattan(a Coord, b Coord) int {
