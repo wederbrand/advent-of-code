@@ -2,111 +2,106 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
 	. "github.com/wederbrand/advent-of-code/github.com/wederbrand/advent-of-code/util"
-	. "github.com/wederbrand/advent-of-code/github.com/wederbrand/chart"
-
-	// This requires the Z3 solver
-	// CGO_CFLAGS=-I/opt/homebrew/include
-	// CGO_LDFLAGS=-L/opt/homebrew/lib
-	"github.com/aclements/go-z3/z3"
+	// . "github.com/wederbrand/advent-of-code/github.com/wederbrand/chart"
 )
 
-type Link struct {
-	SourceId string
-	Offset   Coord
+// represents a generic expression of the form:
+// sum(factor * point) + constant = 0
+type Expr struct {
+	Factors   map[string]float64
+	ConstantX float64
+	ConstantY float64
 }
 
-type Pair struct {
-	One string
-	Two string
+func (e *Expr) Eq(other *Expr) bool {
+	if e.ConstantX != other.ConstantX || e.ConstantY != other.ConstantY {
+		return false
+	}
+	if len(e.Factors) != len(other.Factors) {
+		return false
+	}
+	for k, v := range e.Factors {
+		if other.Factors[k] != v {
+			return false
+		}
+	}
+	return true
 }
 
-type Point struct {
-	ID       string
-	C        Coord
-	Froms    []Link
-	Betweens []Pair
+func parse(line string) *Expr {
+	var a, b, c string
+	var x, y float64
+	if strings.Contains(line, "is at") {
+		fmt.Sscanf(line, "%s is at %f,%f", &a, &x, &y)
+		return &Expr{Factors: map[string]float64{a: 1}, ConstantX: -x, ConstantY: -y} // A - (x,y) = 0
+	}
+	if strings.Contains(line, "is between") {
+		fmt.Sscanf(line, "%s is between %s and %s", &a, &b, &c)
+		return &Expr{Factors: map[string]float64{a: 2, b: -1, c: -1}} // 2A - B - C = 0
+	}
+	if strings.Contains(line, "from") {
+		fmt.Sscanf(line, "%s is %f,%f from %s", &a, &x, &y, &b)
+		return &Expr{Factors: map[string]float64{a: 1, b: -1}, ConstantX: -x, ConstantY: -y} // A - B - (x,y) = 0
+	}
+
+	panic(fmt.Sprintf("ho ho no: %s", line))
+}
+
+// substitute replaces id in e with rule (id = rule)
+func substitute(e *Expr, id string, rule *Expr) {
+	factor, found := e.Factors[id]
+	if !found {
+		return
+	}
+	delete(e.Factors, id)
+	for other, f := range rule.Factors {
+		e.Factors[other] += factor * f
+		if math.Abs(e.Factors[other]) < 1e-9 {
+			delete(e.Factors, other)
+		}
+	}
+	e.ConstantX += factor * rule.ConstantX
+	e.ConstantY += factor * rule.ConstantY
 }
 
 func main() {
 	start := time.Now()
 	input := GetFileContents("2026/07/input.txt", "\n")
 
-	points := make(map[string]*Point)
+	rules := make(map[string]*Expr) // rules[p]: p = sum(factor * point) + constant
 	for _, line := range input {
-		ID, _, _ := strings.Cut(line, " ")
-		p, found := points[ID]
-		if !found {
-			p = &Point{ID: ID, C: Coord{0, 0}}
-			points[ID] = p
+		parsed := parse(line)
+
+		// if any of the newly parsed values are already known, substitute them in
+		for id, rule := range rules {
+			substitute(parsed, id, rule)
 		}
-		if strings.Contains(line, "is at") {
-			fmt.Sscanf(line, "%s is at %d,%d", &p.ID, &p.C.X, &p.C.Y)
-		}
-		if strings.Contains(line, "is between") {
-			var one, two string
-			fmt.Sscanf(line, "%s is between %s and %s", &p.ID, &one, &two)
-			p.Betweens = append(p.Betweens, Pair{One: one, Two: two})
-		}
-		if strings.Contains(line, "from") {
-			var link Link
-			fmt.Sscanf(line, "%s is %d,%d from %s", &p.ID, &link.Offset.X, &link.Offset.Y, &link.SourceId)
-			p.Froms = append(p.Froms, link)
-		}
-	}
 
-	shovel := ashamed(points, "SHOVEL")
-	fmt.Printf("Part 1: %d,%d in %v\n", shovel.X, shovel.Y, time.Since(start))
-
-	x := ashamed(points, "X")
-	fmt.Printf("Part 2: %d,%d in %v\n", x.X, x.Y, time.Since(start))
-}
-
-func ashamed(points map[string]*Point, target string) Coord {
-	ctx := z3.NewContext(nil)
-	solver := z3.NewSolver(ctx)
-
-	realSort := ctx.RealSort()
-	I := func(i int) z3.Real {
-		return ctx.FromInt(int64(i), realSort).(z3.Real)
-	}
-
-	xs := make(map[string]z3.Real)
-	ys := make(map[string]z3.Real)
-	for id, p := range points {
-		xs[p.ID] = ctx.RealConst(p.ID + "_x")
-		ys[p.ID] = ctx.RealConst(p.ID + "_y")
-
-		if p.C != (Coord{0, 0}) {
-			solver.Assert(xs[id].Eq(I(p.C.X)))
-			solver.Assert(ys[id].Eq(I(p.C.Y)))
-		}
-		for _, link := range p.Froms {
-			xs[link.SourceId] = ctx.RealConst(link.SourceId + "_x")
-			ys[link.SourceId] = ctx.RealConst(link.SourceId + "_y")
-
-			solver.Assert(xs[id].Eq(xs[link.SourceId].Add(I(link.Offset.X))))
-			solver.Assert(ys[id].Eq(ys[link.SourceId].Add(I(link.Offset.Y))))
-		}
-		for _, pair := range p.Betweens {
-			xs[pair.One] = ctx.RealConst(pair.One + "_x")
-			ys[pair.One] = ctx.RealConst(pair.One + "_y")
-			xs[pair.Two] = ctx.RealConst(pair.Two + "_x")
-			ys[pair.Two] = ctx.RealConst(pair.Two + "_y")
-
-			solver.Assert(xs[id].Mul(I(2)).Eq(xs[pair.One].Add(xs[pair.Two])))
-			solver.Assert(ys[id].Mul(I(2)).Eq(ys[pair.One].Add(ys[pair.Two])))
+		// pick any point left in the equation and turn the equation into a rule for it
+		for id, factor := range parsed.Factors {
+			rule := &Expr{Factors: make(map[string]float64), ConstantX: -parsed.ConstantX / factor, ConstantY: -parsed.ConstantY / factor}
+			for other, f := range parsed.Factors {
+				if other != id {
+					rule.Factors[other] = -f / factor
+				}
+			}
+			// earlier rules must not mention id any more
+			for _, r := range rules {
+				substitute(r, id, rule)
+			}
+			rules[id] = rule
+			break
 		}
 	}
 
-	if sat, _ := solver.Check(); !sat {
-		panic("unsat")
-	}
-	model := solver.Model()
-	x, _ := model.Eval(xs[target], true).(z3.Real).AsBigRat()
-	y, _ := model.Eval(ys[target], true).(z3.Real).AsBigRat()
-	return Coord{X: int(x.Num().Int64()), Y: int(y.Num().Int64())}
+	shovel := rules["SHOVEL"]
+	fmt.Printf("Part 1: %v,%v in %v\n", shovel.ConstantX, shovel.ConstantY, time.Since(start))
+
+	x := rules["X"]
+	fmt.Printf("Part 2: %v,%v in %v\n", x.ConstantX, x.ConstantY, time.Since(start))
 }
