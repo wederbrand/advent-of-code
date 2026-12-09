@@ -80,6 +80,29 @@ func (d Dir) Right() Dir {
 	}
 }
 
+func (d Dir) Reverse() Dir {
+	switch d {
+	case UP:
+		return DOWN
+	case LEFT:
+		return RIGHT
+	case DOWN:
+		return UP
+	case RIGHT:
+		return LEFT
+	case UPLEFT:
+		return DOWNRIGHT
+	case UPRIGHT:
+		return DOWNLEFT
+	case DOWNLEFT:
+		return UPRIGHT
+	case DOWNRIGHT:
+		return UPLEFT
+	default:
+		panic("hoho")
+	}
+}
+
 func (d Dir) ToArrowString() string {
 	switch d {
 	case UP:
