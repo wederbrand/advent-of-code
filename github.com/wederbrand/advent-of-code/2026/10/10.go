@@ -34,15 +34,10 @@ func main() {
 		charts = append(charts, m)
 	}
 	part2 := 1
-	for i, m := range charts {
-		p2 := getPart2(m)
-		fmt.Printf("Part 2 for chart %v of %v: %v in %v\n", i+1, len(charts), p2, time.Since(start))
-		part2 *= p2
+	for _, m := range charts {
+		part2 *= getPart2(m)
 	}
 
-	// 10381662720 too high
-	//   809184768 too high
-	//   805711872
 	fmt.Printf("Part 2: %v in %v\n", part2, time.Since(start))
 }
 
@@ -65,6 +60,8 @@ func (rs robotState) key() []byte {
 }
 
 func getPart2(m Chart) int {
+	// reset the cache
+	cache = make(map[Coord]int)
 	// find all robots
 	// find all shelters
 	// try each robot to each shelter and find the shortest path, -1 means no path
@@ -80,7 +77,7 @@ func getPart2(m Chart) int {
 
 	for i, r := range robots {
 		for _, s := range shelters {
-			length := m.GetPathLength(r.position, s)
+			length := getCachedPathLength(m, r, s)
 			if length != -1 {
 				robots[i].shelter = s
 				break
@@ -121,7 +118,7 @@ func getPart2(m Chart) int {
 				seen[string(nextState.key())] = nextState.steps
 				maxTotalPathDistance := 0
 				for _, robot := range nextRobots {
-					pathLength := m.GetPathLength(robot.position, robot.shelter)
+					pathLength := getCachedPathLength(m, robot, robot.shelter)
 					if pathLength > maxTotalPathDistance {
 						maxTotalPathDistance = pathLength
 					}
@@ -145,6 +142,8 @@ func allInShelters(robots []Robot) bool {
 }
 
 func getPart1(m Chart) int {
+	// reset cache
+	cache = make(map[Coord]int)
 	// find all robots
 	// find all shelters
 	// try each robot to each shelter and find the shortest path, -1 means no path
@@ -160,7 +159,7 @@ func getPart1(m Chart) int {
 
 	for i, r := range robots {
 		for _, s := range shelters {
-			length := m.GetPathLength(r.position, s)
+			length := getCachedPathLength(m, r, s)
 			if length != -1 {
 				robots[i].shelter = s
 				break
@@ -170,8 +169,21 @@ func getPart1(m Chart) int {
 
 	total := 0
 	for _, r := range robots {
-		total += m.GetPathLength(r.position, r.shelter)
+		total += getCachedPathLength(m, r, r.shelter)
 	}
 
 	return total
+}
+
+var cache = make(map[Coord]int)
+
+func getCachedPathLength(m Chart, r Robot, s Coord) int {
+	if val, found := cache[r.position]; found {
+		return val
+	}
+	length := m.GetPathLength(r.position, s)
+	if length != -1 {
+		cache[r.position] = length
+	}
+	return length
 }
