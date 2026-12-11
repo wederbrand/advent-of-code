@@ -155,6 +155,24 @@ func IntAbs(x int) int {
 	}
 }
 
+// IntMin returns the smallest int
+func IntMin(a int, b int) int {
+	if a < b {
+		return a
+	} else {
+		return b
+	}
+}
+
+// IntMax returns the largest int
+func IntMax(a int, b int) int {
+	if a > b {
+		return a
+	} else {
+		return b
+	}
+}
+
 // Gcd returns the greatest common divisor
 func Gcd(x, y int) int {
 	for y != 0 {
