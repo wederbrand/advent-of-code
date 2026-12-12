@@ -3,6 +3,7 @@ package util
 import (
 	"fmt"
 	"log"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -171,6 +172,11 @@ func IntMax(a int, b int) int {
 	} else {
 		return b
 	}
+}
+
+// IntPow returns the base raised to the exp power
+func IntPow(base int, exp int) int {
+	return int(math.Pow(float64(base), float64(exp)))
 }
 
 // Gcd returns the greatest common divisor
